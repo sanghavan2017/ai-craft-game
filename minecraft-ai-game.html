@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>AI Craft - Học AI cùng Robot</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+body { background:#1a1a2e; font-family:'Courier New',monospace; color:#e0e0e0; overflow:hidden; height:100vh; touch-action:manipulation; }
+
+#game-container { display:flex; flex-direction:column; height:100vh; max-width:900px; margin:0 auto; }
+
+/* HEADER */
+#header { background:#16213e; padding:6px 12px; display:flex; align-items:center; justify-content:space-between; border-bottom:2px solid #0f3460; flex-shrink:0; }
+#header h1 { font-size:15px; color:#e94560; letter-spacing:2px; text-shadow:0 0 10px #e94560; }
+#score-bar { display:flex; gap:10px; font-size:11px; flex-wrap:wrap; }
+.stat { color:#f5a623; font-weight:bold; }
+.stat span { color:#fff; }
+
+/* WORLD */
+#world-wrap { position:relative; flex:1; overflow:hidden; min-height:0; }
+#world { display:block; cursor:crosshair; image-rendering:pixelated; touch-action:none; }
+
+/* TOOLBAR */
+#toolbar { background:#16213e; padding:6px; display:flex; gap:5px; justify-content:center; border-top:2px solid #0f3460; flex-shrink:0; flex-wrap:wrap; }
+.tool-slot { width:52px; height:52px; border:2px solid #555; border-radius:4px; display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:pointer; background:#0f3460; transition:all 0.15s; position:relative; user-select:none; }
+.tool-slot:active { transform:scale(0.92); }
+.tool-slot.active { border-color:#f5a623; background:#1a3a6e; box-shadow:0 0 8px #f5a623; }
+.tool-slot .label { font-size:8px; color:#aaa; margin-top:2px; line-height:1; }
+.tool-count { position:absolute; top:2px; right:4px; font-size:9px; color:#f5a623; font-weight:bold; }
+
+/* MOBILE D-PAD */
+#mobile-controls { position:absolute; left:8px; bottom:8px; z-index:20; display:none; }
+.dpad { display:grid; grid-template-columns:44px 44px 44px; grid-template-rows:44px 44px 44px; gap:3px; }
+.dpad-btn { background:rgba(15,52,96,0.85); border:2px solid #555; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:18px; cursor:pointer; user-select:none; -webkit-tap-highlight-color:transparent; }
+.dpad-btn:active { background:rgba(233,69,96,0.5); border-color:#e94560; }
+.dpad-center { background:rgba(245,166,35,0.2); border-color:#f5a623; font-size:14px; }
+
+/* ROBOT */
+#robot-panel { position:absolute; bottom:8px; right:8px; width:170px; background:rgba(22,33,62,0.95); border:2px solid #e94560; border-radius:8px; padding:8px; font-size:11px; z-index:10; transition:transform 0.3s; }
+#robot-head { text-align:center; font-size:28px; margin-bottom:4px; animation:float 2s ease-in-out infinite; }
+@keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-4px)} }
+#robot-name { text-align:center; color:#e94560; font-weight:bold; font-size:12px; margin-bottom:4px; }
+#robot-msg { color:#ccc; line-height:1.5; min-height:44px; font-size:10px; }
+
+/* QUIZ */
+#quiz-popup { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); background:#16213e; border:3px solid #e94560; border-radius:12px; padding:16px; width:90%; max-width:340px; z-index:100; display:none; box-shadow:0 0 30px rgba(233,69,96,0.6); max-height:90vh; overflow-y:auto; }
+#quiz-popup h3 { color:#e94560; margin-bottom:10px; font-size:14px; text-align:center; }
+#quiz-question { color:#fff; margin-bottom:12px; line-height:1.6; font-size:13px; }
+.quiz-btn { display:block; width:100%; padding:10px 12px; margin:6px 0; background:#0f3460; border:1px solid #555; border-radius:6px; color:#e0e0e0; cursor:pointer; font-size:12px; font-family:'Courier New',monospace; text-align:left; transition:all 0.15s; }
+.quiz-btn:active { transform:scale(0.97); }
+.quiz-btn.correct { background:#1a4a1a; border-color:#4caf50; color:#4caf50; }
+.quiz-btn.wrong { background:#4a1a1a; border-color:#e94560; color:#e94560; }
+#quiz-result { margin-top:10px; text-align:center; font-size:12px; min-height:20px; line-height:1.5; }
+#quiz-close { display:none; margin:10px auto 0; padding:10px 28px; background:#e94560; border:none; border-radius:6px; color:#fff; cursor:pointer; font-family:'Courier New',monospace; font-size:14px; font-weight:bold; }
+
+/* NOTIF */
+#notif { position:absolute; top:10px; left:50%; transform:translateX(-50%); background:rgba(245,166,35,0.92); color:#000; padding:6px 18px; border-radius:20px; font-size:12px; font-weight:bold; opacity:0; transition:opacity 0.3s; pointer-events:none; z-index:50; white-space:nowrap; }
+#notif.show { opacity:1; }
+
+/* COMBO */
+#combo { position:absolute; top:44px; left:50%; transform:translateX(-50%); color:#f5a623; font-size:16px; font-weight:bold; opacity:0; pointer-events:none; z-index:50; transition:opacity 0.3s; text-shadow:0 0 10px #f5a623; }
+#combo.show { opacity:1; }
+
+/* WIN SCREEN */
+#win-screen { position:absolute; inset:0; background:rgba(10,10,30,0.97); display:none; flex-direction:column; align-items:center; justify-content:center; z-index:300; text-align:center; padding:20px; }
+#win-screen.show { display:flex; }
+.win-trophy { font-size:72px; animation:float 2s ease-in-out infinite; margin-bottom:12px; }
+#win-screen h2 { font-size:24px; color:#f5a623; text-shadow:0 0 20px #f5a623; margin-bottom:8px; }
+#win-screen p { color:#ccc; font-size:14px; margin-bottom:6px; line-height:1.7; }
+.win-stats { background:#0f3460; border-radius:10px; padding:14px 24px; margin:12px 0; display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.win-stat { text-align:center; }
+.win-stat .val { font-size:28px; color:#e94560; font-weight:bold; }
+.win-stat .lbl { font-size:11px; color:#aaa; }
+.win-stars { font-size:32px; letter-spacing:4px; margin:8px 0; }
+#play-again-btn { margin-top:16px; padding:12px 36px; background:#e94560; border:none; border-radius:8px; color:#fff; font-size:16px; font-family:'Courier New',monospace; cursor:pointer; letter-spacing:1px; box-shadow:0 0 20px rgba(233,69,96,0.5); }
+#play-again-btn:active { transform:scale(0.95); }
+
+/* WELCOME */
+#welcome { position:absolute; inset:0; background:rgba(26,26,46,0.98); display:flex; flex-direction:column; align-items:center; justify-content:center; z-index:200; text-align:center; padding:20px; overflow-y:auto; }
+#welcome h1 { font-size:26px; color:#e94560; text-shadow:0 0 20px #e94560; margin-bottom:6px; }
+#welcome p { color:#aaa; margin-bottom:5px; font-size:13px; line-height:1.7; }
+.robot-big { font-size:60px; margin-bottom:12px; animation:float 2s ease-in-out infinite; }
+.tip { background:#0f3460; border-radius:8px; padding:10px; margin-top:10px; font-size:12px; color:#ccc; line-height:1.7; }
+#start-btn { margin-top:16px; padding:12px 40px; background:#e94560; border:none; border-radius:8px; color:#fff; font-size:18px; font-family:'Courier New',monospace; cursor:pointer; letter-spacing:2px; box-shadow:0 0 20px rgba(233,69,96,0.5); }
+#start-btn:active { transform:scale(0.95); }
+
+/* LEVEL UP */
+#levelup { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); background:rgba(245,166,35,0.95); color:#000; padding:12px 28px; border-radius:12px; font-size:18px; font-weight:bold; opacity:0; pointer-events:none; z-index:60; transition:opacity 0.3s; text-align:center; border:3px solid #fff; }
+#levelup.show { opacity:1; }
+
+/* PARTICLES */
+.particle { position:absolute; pointer-events:none; font-size:16px; animation:rise 1s ease-out forwards; z-index:55; }
+@keyframes rise { 0%{opacity:1;transform:translateY(0) scale(1)} 100%{opacity:0;transform:translateY(-60px) scale(0.5)} }
+</style>
+</head>
+<body>
+
+<!-- WELCOME -->
+<div id="welcome">
+  <div class="robot-big">🤖</div>
+  <h1>⛏️ AI CRAFT ⛏️</h1>
+  <p>Xây dựng thế giới, học về <span style="color:#f5a623;font-weight:bold">Trí Tuệ Nhân Tạo!</span></p>
+  <p>Đào quặng 💎 để mở câu hỏi AI<br>Trả lời đúng → nhận điểm & phần thưởng!</p>
+  <div class="tip">
+    📱 <b>Chạm</b> màn hình để đào / đặt block<br>
+    🕹️ Dùng nút mũi tên để di chuyển nhân vật<br>
+    🧰 Chọn block ở thanh dưới để xây<br>
+    🏆 Trả lời đủ 10 câu để WIN!
+  </div>
+  <button id="start-btn" onclick="startGame()">▶ BẮT ĐẦU CHƠI</button>
+</div>
+
+<!-- GAME -->
+<div id="game-container">
+  <div id="header">
+    <h1>⛏️ AI CRAFT</h1>
+    <div id="score-bar">
+      <div class="stat">🏆<span id="score-val">0</span></div>
+      <div class="stat">💎<span id="diamonds-val">0</span></div>
+      <div class="stat">🧠<span id="learned-val">0</span>/10</div>
+      <div class="stat">⚡Lv.<span id="level-val">1</span></div>
+    </div>
+  </div>
+
+  <div id="world-wrap">
+    <canvas id="world"></canvas>
+
+    <!-- Robot -->
+    <div id="robot-panel">
+      <div id="robot-head">🤖</div>
+      <div id="robot-name">ARIA - Robot AI</div>
+      <div id="robot-msg">Chào! Tôi là ARIA. Tìm quặng 💎 để học AI nhé! 🌟</div>
+    </div>
+
+    <!-- Mobile D-Pad -->
+    <div id="mobile-controls">
+      <div class="dpad">
+        <div></div>
+        <div class="dpad-btn" ontouchstart="moveDir('up')" ontouchend="stopMove()">▲</div>
+        <div></div>
+        <div class="dpad-btn" ontouchstart="moveDir('left')" ontouchend="stopMove()">◀</div>
+        <div class="dpad-btn dpad-center" onclick="digAtPlayer()">⛏️</div>
+        <div class="dpad-btn" ontouchstart="moveDir('right')" ontouchend="stopMove()">▶</div>
+        <div></div>
+        <div class="dpad-btn" ontouchstart="moveDir('down')" ontouchend="stopMove()">▼</div>
+        <div></div>
+      </div>
+    </div>
+
+    <div id="notif"></div>
+    <div id="combo"></div>
+    <div id="levelup"></div>
+
+    <!-- Quiz -->
+    <div id="quiz-popup">
+      <h3>🤖 CÂU HỎI AI</h3>
+      <div id="quiz-question"></div>
+      <div id="quiz-options"></div>
+      <div id="quiz-result"></div>
+      <button id="quiz-close" onclick="closeQuiz()">TIẾP TỤC ▶</button>
+    </div>
+
+    <!-- Win Screen -->
+    <div id="win-screen">
+      <div class="win-trophy">🏆</div>
+      <h2>CHÚC MỪNG! BẠN LÀ AI MASTER!</h2>
+      <div class="win-stars" id="win-stars">⭐⭐⭐</div>
+      <p>Bạn đã hoàn thành tất cả thử thách AI!</p>
+      <div class="win-stats">
+        <div class="win-stat"><div class="val" id="final-score">0</div><div class="lbl">Tổng điểm</div></div>
+        <div class="win-stat"><div class="val" id="final-diamonds">0</div><div class="lbl">💎 Kim cương</div></div>
+        <div class="win-stat"><div class="val" id="final-correct">0</div><div class="lbl">✅ Đúng</div></div>
+        <div class="win-stat"><div class="val" id="final-level">1</div><div class="lbl">⚡ Level</div></div>
+      </div>
+      <p style="color:#f5a623;font-size:13px">🚀 Bạn đã sẵn sàng học AI thật sự rồi!</p>
+      <button id="play-again-btn" onclick="resetGame()">🔄 CHƠI LẠI</button>
+    </div>
+  </div>
+
+  <div id="toolbar"></div>
+</div>
+
+<script>
+// ===== AUDIO ENGINE =====
+const AC = window.AudioContext || window.webkitAudioContext;
+let ac;
+function getAC() { if (!ac) ac = new AC(); return ac; }
+
+function playTone(freq, type, dur, vol=0.3, startTime=null) {
+  try {
+    const a = getAC();
+    const o = a.createOscillator();
+    const g = a.createGain();
+    o.connect(g); g.connect(a.destination);
+    o.type = type; o.frequency.value = freq;
+    const t = startTime || a.currentTime;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.start(t); o.stop(t + dur);
+  } catch(e){}
+}
+
+function sfxDig() {
+  const a = getAC(), t = a.currentTime;
+  [200,150,100].forEach((f,i) => playTone(f,'square',0.06,0.15,t+i*0.04));
+}
+function sfxPlace() {
+  playTone(400,'sine',0.1,0.2);
+  playTone(600,'sine',0.08,0.15,getAC().currentTime+0.05);
+}
+function sfxCorrect() {
+  const a = getAC(), t = a.currentTime;
+  [523,659,784,1047].forEach((f,i) => playTone(f,'sine',0.15,0.25,t+i*0.1));
+}
+function sfxWrong() {
+  const a = getAC(), t = a.currentTime;
+  [300,250,200].forEach((f,i) => playTone(f,'sawtooth',0.1,0.2,t+i*0.08));
+}
+function sfxLevelUp() {
+  const a = getAC(), t = a.currentTime;
+  [523,659,784,880,1047].forEach((f,i) => playTone(f,'sine',0.2,0.3,t+i*0.08));
+}
+function sfxWin() {
+  const a = getAC(), t = a.currentTime;
+  [523,659,784,1047,1319,1568].forEach((f,i) => playTone(f,'sine',0.3,0.35,t+i*0.1));
+}
+function sfxOre() {
+  playTone(800,'sine',0.05,0.3);
+  playTone(1200,'sine',0.08,0.2,getAC().currentTime+0.05);
+}
+
+// ===== CONSTANTS =====
+const TILE = 32;
+const COLS = 25;
+const ROWS = 16;
+
+const BLOCKS = {
+  0: { color:null, emoji:'', name:'Không khí' },
+  1: { color:'#4a7c3f', top:'#5a9e4e', name:'Cỏ', emoji:'🟩' },
+  2: { color:'#8b5e3c', name:'Đất', emoji:'🟫' },
+  3: { color:'#888', name:'Đá', emoji:'⬜' },
+  4: { color:'#1a3a6e', glow:'#4fc3f7', name:'Quặng AI', emoji:'💎' },
+  5: { color:'#6b3a2a', name:'Gỗ', emoji:'🟤' },
+  6: { color:'#2d5a1b', name:'Lá', emoji:'🟢' },
+  7: { color:'#b8860b', name:'Vàng', emoji:'🟡' },
+  8: { color:'#d0e8ff', name:'Mây', emoji:'☁️' },
+  9: { color:'#a05040', name:'Gạch', emoji:'🔴' },
+  10:{ color:'#a8d8ea', name:'Kính', emoji:'🔷' },
+  11:{ color:'#e94560', name:'Robot', emoji:'🤖' },
+};
+
+const TOOLBAR_DEFS = [
+  {id:2,label:'Đất'},{id:3,label:'Đá'},{id:5,label:'Gỗ'},
+  {id:9,label:'Gạch'},{id:10,label:'Kính'},{id:11,label:'Robot'}
+];
+
+const QUIZZES = [
+  { q:"AI là viết tắt của gì?", options:["Automatic Internet","Artificial Intelligence","Android Interface","Amazing Innovation"], correct:1, explain:"AI = Artificial Intelligence = Trí Tuệ Nhân Tạo! Máy tính suy nghĩ như người! 🧠" },
+  { q:"Cái gì giúp AI tự học từ dữ liệu?", options:["Điện","Machine Learning","Internet","USB"], correct:1, explain:"Machine Learning (Học Máy) giúp AI tự học từ ví dụ, như bạn học từ bài tập! 📚" },
+  { q:"ChatGPT và Claude là loại AI gì?", options:["Robot vật lý","AI chơi game","AI trò chuyện","AI lái xe"], correct:2, explain:"ChatGPT và Claude là Chatbot AI - có thể nói chuyện và giúp đỡ con người! 💬" },
+  { q:"'Não' của AI được gọi là gì?", options:["CPU nhanh","Neural Network","Hard Drive","RAM lớn"], correct:1, explain:"Neural Network (Mạng Nơ-ron) mô phỏng cách não người với hàng tỷ kết nối! 🧬" },
+  { q:"AI cần gì để học và thông minh hơn?", options:["Điện nhiều","Dữ liệu (Data)","Internet nhanh","Màn hình lớn"], correct:1, explain:"Data là thức ăn của AI! Càng nhiều data chất lượng, AI càng thông minh! 📊" },
+  { q:"Robot nhà máy dùng AI để làm gì?", options:["Chơi game","Tự động hóa sản xuất","Nấu ăn","Xem phim"], correct:1, explain:"AI giúp robot tự động hóa (automation) - làm việc chính xác không mệt mỏi! 🏭" },
+  { q:"Xe tự lái dùng AI nhận biết gì?", options:["Âm nhạc","Biển báo & vật cản","Thời tiết","Bản đồ giấy"], correct:1, explain:"AI dùng Computer Vision để nhận diện đường, người, biển báo khi lái xe! 🚗" },
+  { q:"Siri và Google Assistant nhận biết gì?", options:["Văn bản","Giọng nói","Hình ảnh","Nhiệt độ"], correct:1, explain:"Siri, Google Assistant dùng Speech Recognition - AI nhận diện giọng nói bạn! 🎤" },
+  { q:"Ai tạo ra Claude AI?", options:["Google","Microsoft","Anthropic","OpenAI"], correct:2, explain:"Claude do Anthropic tạo ra - công ty AI an toàn. Bố bạn dùng Claude đó! 😄" },
+  { q:"AI có thể giúp gì trong tương lai?", options:["Chỉ chơi game","Chữa bệnh, khám phá vũ trụ","Thay người hoàn toàn","Chỉ trả lời câu hỏi"], correct:1, explain:"AI sẽ giúp chữa ung thư, khám phá vũ trụ! Bạn là thế hệ AI của tương lai! 🚀" },
+];
+
+// ===== GAME STATE =====
+let grid=[], inventory={2:12,3:8,5:6,9:4,10:3};
+let selectedBlock=0; // 0 = dig mode
+let score=0, diamonds=0, learnedCount=0, correctStreak=0, totalCorrect=0;
+let level=1, xp=0, xpNeeded=50;
+let quizQueue=[...QUIZZES].sort(()=>Math.random()-0.5);
+let quizActive=false, pendingReward=null;
+let canvas, ctx;
+let playerX=12, playerY=3; // grid position
+let moveInterval=null;
+let isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+
+const robotTips = [
+  "Tìm quặng 💎 xanh sâu dưới đất để học AI! 🤖",
+  "Trả lời đúng 3 câu liên tiếp → COMBO x2 điểm! ⭐",
+  "Hãy xây ngôi nhà cho riêng mình nhé! 🏠",
+  "Machine Learning = Máy tự học từ dữ liệu! 📊",
+  "AI đang thay đổi thế giới từng ngày! 🌍",
+  "Bố bạn dùng AI để làm việc thông minh hơn! 💼",
+  "Neural Network giống mạng lưới não bộ vậy! 🧠",
+  "Bạn đang học AI mà không biết đó! 😄",
+];
+let tipIdx=0;
+
+// ===== WORLD GEN =====
+function generateWorld() {
+  grid=[];
+  for(let r=0;r<ROWS;r++){
+    grid[r]=[];
+    for(let c=0;c<COLS;c++){
+      let b=0;
+      if(r===1&&Math.random()<0.12) b=8;
+      else if(r<=3) b=0;
+      else if(r===4) b=1;
+      else if(r<=7) b=2;
+      else b=3;
+      if(r>=9&&Math.random()<0.045) b=4;
+      if(r>=10&&Math.random()<0.025) b=7;
+      grid[r][c]=b;
+    }
+  }
+  // Trees
+  for(let c=2;c<COLS-2;c+=5+Math.floor(Math.random()*4)){
+    if(grid[4][c]===1){
+      grid[3][c]=5; grid[2][c]=5; grid[1][c]=5;
+      for(let dr=-1;dr<=0;dr++)
+        for(let dc=-2;dc<=2;dc++){
+          let rr=1+dr,cc=c+dc;
+          if(rr>=0&&cc>=0&&cc<COLS&&grid[rr][cc]===0) grid[rr][cc]=6;
+        }
+      if(grid[0][c]===0) grid[0][c]=6;
+    }
+  }
+  playerX=12; playerY=3;
+}
+
+// ===== DRAW =====
+function drawWorld(){
+  if(!ctx) return;
+  // Sky
+  const grad=ctx.createLinearGradient(0,0,0,ROWS*TILE);
+  grad.addColorStop(0,'#050518');
+  grad.addColorStop(0.35,'#0d0d30');
+  grad.addColorStop(1,'#0a0a20');
+  ctx.fillStyle=grad;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // Stars in sky
+  ctx.fillStyle='rgba(255,255,255,0.6)';
+  [[2,1],[5,2],[9,0],[14,1],[18,2],[21,0],[3,3],[11,2],[17,1]].forEach(([c,r])=>{
+    ctx.fillRect(c*TILE+16,r*TILE+8,2,2);
+  });
+
+  for(let r=0;r<ROWS;r++)
+    for(let c=0;c<COLS;c++)
+      if(grid[r][c]!==0) drawBlock(c,r,grid[r][c]);
+
+  // Player
+  drawPlayer();
+}
+
+function drawBlock(c,r,bid){
+  const x=c*TILE, y=r*TILE;
+  const b=BLOCKS[bid];
+  if(!b||!b.color) return;
+  ctx.shadowBlur=0;
+  if(bid===4){ctx.shadowBlur=14;ctx.shadowColor='#4fc3f7';}
+  else if(bid===7){ctx.shadowBlur=8;ctx.shadowColor='#ffd700';}
+  else if(bid===11){ctx.shadowBlur=10;ctx.shadowColor='#e94560';}
+  ctx.fillStyle=b.color;
+  ctx.fillRect(x,y,TILE,TILE);
+  if(bid===1){ctx.fillStyle='#5a9e4e';ctx.fillRect(x,y,TILE,6);}
+  ctx.shadowBlur=0;
+  ctx.strokeStyle='rgba(0,0,0,0.25)';ctx.lineWidth=1;
+  ctx.strokeRect(x+.5,y+.5,TILE-1,TILE-1);
+  if(bid===4||bid===7||bid===11){
+    ctx.font='18px serif';ctx.textAlign='center';
+    ctx.fillText(bid===4?'💎':bid===7?'⭐':'🤖',x+TILE/2,y+TILE/2+6);
+  }
+}
+
+function drawPlayer(){
+  const x=playerX*TILE, y=playerY*TILE;
+  // Body
+  ctx.fillStyle='#f5a623';
+  ctx.fillRect(x+8,y+12,16,14);
+  // Head
+  ctx.fillStyle='#ffd080';
+  ctx.fillRect(x+9,y+4,14,12);
+  // Eyes
+  ctx.fillStyle='#1a1a2e';
+  ctx.fillRect(x+12,y+7,3,3);
+  ctx.fillRect(x+17,y+7,3,3);
+  // Smile
+  ctx.fillRect(x+12,y+13,8,2);
+  // Legs
+  ctx.fillStyle='#0f3460';
+  ctx.fillRect(x+9,y+26,6,6);
+  ctx.fillRect(x+17,y+26,6,6);
+  // Selected tool glow
+  if(selectedBlock===0){
+    ctx.strokeStyle='rgba(245,166,35,0.4)';ctx.lineWidth=2;
+    ctx.strokeRect(x+1,y+1,TILE-2,TILE-2);
+  }
+}
+
+// ===== TOOLBAR =====
+function buildToolbar(){
+  const tb=document.getElementById('toolbar');
+  tb.innerHTML='';
+  // Dig
+  const dig=document.createElement('div');
+  dig.className='tool-slot'+(selectedBlock===0?' active':'');
+  dig.onclick=()=>selectBlock(0);
+  dig.innerHTML='<span style="font-size:20px">⛏️</span><span class="label">Đào</span>';
+  tb.appendChild(dig);
+  // Blocks
+  TOOLBAR_DEFS.forEach(bd=>{
+    const blk=BLOCKS[bd.id];
+    const div=document.createElement('div');
+    div.className='tool-slot'+(selectedBlock===bd.id?' active':'');
+    div.onclick=()=>selectBlock(bd.id);
+    const cnt=inventory[bd.id]||0;
+    div.innerHTML=`<span style="font-size:20px">${blk.emoji}</span><span class="label">${bd.label}</span>${cnt>0?`<span class="tool-count">${cnt}</span>`:''}`;
+    tb.appendChild(div);
+  });
+}
+
+function selectBlock(id){selectedBlock=id;buildToolbar();}
+
+// ===== CLICK / TOUCH =====
+function handleClick(e){
+  if(quizActive) return;
+  e.preventDefault();
+  const rect=canvas.getBoundingClientRect();
+  const scaleX=canvas.width/rect.width, scaleY=canvas.height/rect.height;
+  const clientX=e.touches?e.touches[0].clientX:e.clientX;
+  const clientY=e.touches?e.touches[0].clientY:e.clientY;
+  const mx=(clientX-rect.left)*scaleX;
+  const my=(clientY-rect.top)*scaleY;
+  const c=Math.floor(mx/TILE), r=Math.floor(my/TILE);
+  if(c<0||c>=COLS||r<0||r>=ROWS) return;
+  interactCell(c,r);
+}
+
+function interactCell(c,r){
+  const current=grid[r][c];
+  if(selectedBlock===0){
+    if(current===0) return;
+    if(current===4){ sfxOre(); grid[r][c]=0; drawWorld(); triggerQuiz(c,r); return; }
+    sfxDig();
+    inventory[current]=(inventory[current]||0)+1;
+    grid[r][c]=0;
+    score+=5; xp+=3;
+    spawnParticle(c*TILE+16,r*TILE+16,BLOCKS[current].emoji);
+    showNotif('+5 pts '+BLOCKS[current].emoji);
+    setRobotMsg("Tốt lắm! Tìm quặng 💎 xanh để học AI nhé! ⛏️");
+  } else {
+    if(current!==0) return;
+    const cnt=inventory[selectedBlock]||0;
+    if(cnt<=0){ showNotif('Hết block! Đào thêm ⛏️'); return; }
+    sfxPlace();
+    grid[r][c]=selectedBlock;
+    inventory[selectedBlock]--;
+    score+=2; xp+=1;
+    setRobotMsg("Xây giỏi lắm! Như kỹ sư AI thiết kế hệ thống! 🏗️");
+  }
+  checkLevelUp();
+  updateStats(); buildToolbar(); drawWorld();
+}
+
+// ===== MOBILE MOVE =====
+function moveDir(dir){
+  if(moveInterval) clearInterval(moveInterval);
+  doMove(dir);
+  moveInterval=setInterval(()=>doMove(dir),200);
+}
+function stopMove(){ if(moveInterval){clearInterval(moveInterval);moveInterval=null;} }
+function doMove(dir){
+  if(quizActive) return;
+  let nx=playerX, ny=playerY;
+  if(dir==='up') ny--;
+  else if(dir==='down') ny++;
+  else if(dir==='left') nx--;
+  else if(dir==='right') nx++;
+  if(nx<0||nx>=COLS||ny<0||ny>=ROWS) return;
+  if(grid[ny][nx]===0){ playerX=nx; playerY=ny; drawWorld(); }
+}
+function digAtPlayer(){
+  if(quizActive) return;
+  // Dig block below player
+  const r=playerY+1;
+  if(r<ROWS&&grid[r][playerX]!==0) interactCell(playerX,r);
+  else {
+    // dig in front (check neighbors)
+    [[0,-1],[1,0],[-1,0]].forEach(([dc,dr])=>{
+      const nc=playerX+dc, nr=playerY+dr;
+      if(nc>=0&&nc<COLS&&nr>=0&&nr<ROWS&&grid[nr][nc]!==0) interactCell(nc,nr);
+    });
+  }
+}
+
+// ===== QUIZ =====
+function triggerQuiz(c,r){
+  if(quizQueue.length===0) quizQueue=[...QUIZZES].sort(()=>Math.random()-0.5);
+  const q=quizQueue.shift();
+  quizActive=true; pendingReward={c,r};
+  document.getElementById('quiz-question').textContent=q.q;
+  const optDiv=document.getElementById('quiz-options');
+  optDiv.innerHTML='';
+  q.options.forEach((opt,i)=>{
+    const btn=document.createElement('button');
+    btn.className='quiz-btn';
+    btn.textContent=['A','B','C','D'][i]+'. '+opt;
+    btn.onclick=()=>answerQuiz(i,q.correct,q.explain,optDiv);
+    optDiv.appendChild(btn);
+  });
+  document.getElementById('quiz-result').textContent='';
+  document.getElementById('quiz-close').style.display='none';
+  document.getElementById('quiz-popup').style.display='block';
+  setRobotMsg("Câu hỏi AI xuất hiện! Suy nghĩ kỹ nhé! 🤔");
+}
+
+function answerQuiz(chosen,correct,explain,optDiv){
+  optDiv.querySelectorAll('.quiz-btn').forEach((b,i)=>{
+    b.disabled=true;
+    if(i===correct) b.className='quiz-btn correct';
+    else if(i===chosen) b.className='quiz-btn wrong';
+  });
+  const res=document.getElementById('quiz-result');
+  if(chosen===correct){
+    sfxCorrect();
+    correctStreak++; totalCorrect++; learnedCount++; diamonds++;
+    const bonus=correctStreak>=3?2:1;
+    const pts=20*bonus;
+    score+=pts; xp+=15;
+    if(bonus>1){
+      showCombo(`🔥 COMBO x${bonus}! +${pts} điểm!`);
+    }
+    res.innerHTML=`✅ <span style="color:#4caf50">ĐÚNG! +${pts} điểm + 1 💎</span>${bonus>1?' 🔥COMBO!':''}<br><small style="color:#aaa;font-size:10px">${explain}</small>`;
+    if(pendingReward){
+      const near=findAirNear(pendingReward.c,pendingReward.r);
+      if(near){grid[near.r][near.c]=11;drawWorld();}
+    }
+    setRobotMsg("🎉 " + explain);
+    showNotif(`✅ Đúng! +${pts} pts`);
+  } else {
+    sfxWrong();
+    correctStreak=0;
+    score+=3; xp+=2;
+    res.innerHTML=`❌ <span style="color:#e94560">Sai rồi...</span><br><small style="color:#aaa;font-size:10px">${explain}</small>`;
+    setRobotMsg("Không sao! "+explain);
+    showNotif('❌ Sai - nhưng đã học được rồi!');
+  }
+  checkLevelUp();
+  updateStats();
+  document.getElementById('quiz-close').style.display='block';
+}
+
+function closeQuiz(){
+  document.getElementById('quiz-popup').style.display='none';
+  quizActive=false; pendingReward=null;
+  if(learnedCount>=10){ setTimeout(showWinScreen,400); }
+}
+
+// ===== LEVEL =====
+function checkLevelUp(){
+  if(xp>=xpNeeded){
+    xp-=xpNeeded; level++;
+    xpNeeded=Math.floor(xpNeeded*1.4);
+    sfxLevelUp();
+    showLevelUp();
+    // Give bonus blocks
+    inventory[2]=(inventory[2]||0)+5;
+    inventory[3]=(inventory[3]||0)+3;
+    setRobotMsg(`🎊 Level ${level}! Bạn đang lớn mạnh! Nhận thêm blocks thưởng! 🎁`);
+  }
+}
+
+// ===== WIN =====
+function showWinScreen(){
+  sfxWin();
+  document.getElementById('final-score').textContent=score;
+  document.getElementById('final-diamonds').textContent=diamonds;
+  document.getElementById('final-correct').textContent=totalCorrect;
+  document.getElementById('final-level').textContent=level;
+  const stars = totalCorrect>=8?'⭐⭐⭐':totalCorrect>=5?'⭐⭐':'⭐';
+  document.getElementById('win-stars').textContent=stars;
+  document.getElementById('win-screen').classList.add('show');
+}
+
+function resetGame(){
+  document.getElementById('win-screen').classList.remove('show');
+  score=0; diamonds=0; learnedCount=0; correctStreak=0; totalCorrect=0;
+  level=1; xp=0; xpNeeded=50;
+  inventory={2:12,3:8,5:6,9:4,10:3};
+  quizQueue=[...QUIZZES].sort(()=>Math.random()-0.5);
+  quizActive=false;
+  generateWorld();
+  drawWorld(); buildToolbar(); updateStats();
+  setRobotMsg("Chơi lại nào! Tìm quặng 💎 để học AI! 🌟");
+}
+
+// ===== HELPERS =====
+function findAirNear(c,r){
+  for(const[dc,dr] of [[0,-1],[1,0],[-1,0],[0,1],[1,-1],[-1,-1]]){
+    const nc=c+dc,nr=r+dr;
+    if(nc>=0&&nc<COLS&&nr>=0&&nr<ROWS&&grid[nr][nc]===0) return{c:nc,r:nr};
+  }
+  return null;
+}
+
+function updateStats(){
+  document.getElementById('score-val').textContent=score;
+  document.getElementById('diamonds-val').textContent=diamonds;
+  document.getElementById('learned-val').textContent=learnedCount;
+  document.getElementById('level-val').textContent=level;
+}
+
+let notifTimer;
+function showNotif(msg){
+  const el=document.getElementById('notif');
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(notifTimer);
+  notifTimer=setTimeout(()=>el.classList.remove('show'),2200);
+}
+
+let comboTimer;
+function showCombo(msg){
+  const el=document.getElementById('combo');
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(comboTimer);
+  comboTimer=setTimeout(()=>el.classList.remove('show'),2000);
+}
+
+let lvlTimer;
+function showLevelUp(){
+  const el=document.getElementById('levelup');
+  el.innerHTML=`⚡ LEVEL UP! → Lv.${level}<br>+5 Đất +3 Đá`;
+  el.classList.add('show');
+  clearTimeout(lvlTimer);
+  lvlTimer=setTimeout(()=>el.classList.remove('show'),2500);
+}
+
+function spawnParticle(x,y,emoji){
+  const el=document.createElement('div');
+  el.className='particle'; el.textContent=emoji;
+  el.style.left=(x+document.getElementById('world-wrap').getBoundingClientRect().left-20)+'px';
+  el.style.top=(y+document.getElementById('world-wrap').getBoundingClientRect().top-20)+'px';
+  document.body.appendChild(el);
+  setTimeout(()=>el.remove(),1000);
+}
+
+function setRobotMsg(msg){document.getElementById('robot-msg').innerHTML=msg;}
+
+// Tips rotation
+setInterval(()=>{
+  if(!quizActive) setRobotMsg(robotTips[tipIdx++%robotTips.length]);
+},5000);
+
+// AI Ore respawn
+function respawnOre(){
+  let count=0;
+  for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++) if(grid[r][c]===4) count++;
+  if(count<4){
+    const r=9+Math.floor(Math.random()*5), c=Math.floor(Math.random()*COLS);
+    if(grid[r][c]===3){grid[r][c]=4;drawWorld();}
+  }
+}
+
+// ===== INIT =====
+function startGame(){
+  document.getElementById('welcome').style.display='none';
+  canvas=document.getElementById('world');
+  canvas.width=COLS*TILE; canvas.height=ROWS*TILE;
+  canvas.style.width='100%'; canvas.style.height='100%';
+  ctx=canvas.getContext('2d');
+
+  // Mobile detection → show dpad, hide robot if small
+  if(isMobile){
+    document.getElementById('mobile-controls').style.display='block';
+    document.getElementById('robot-panel').style.width='140px';
+  }
+
+  generateWorld(); drawWorld(); buildToolbar(); updateStats();
+
+  canvas.addEventListener('click',handleClick);
+  canvas.addEventListener('touchstart',handleClick,{passive:false});
+
+  setInterval(respawnOre,8000);
+}
+</script>
+</body>
+</html>
